@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=scrcpy-connect
+GenericName=Android screen mirror
+Comment=Connect/disconnect an Android device via scrcpy
+Exec=scrcpy-connect
+Icon=scrcpy-connect
+Terminal=false
+Categories=Utility;
+Keywords=android;scrcpy;adb;mirror;phone;
+StartupNotify=true
+StartupWMClass=scrcpy-connect

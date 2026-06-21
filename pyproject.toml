@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "scrcpy-connect"
+dynamic = ["version"]
+description = "A small Linux GUI to connect/disconnect an Android device via scrcpy."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "kivi98" }]
+keywords = ["scrcpy", "adb", "android", "mirror", "gui", "pyside6", "linux"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Utilities",
+]
+dependencies = ["PySide6>=6.6"]
+
+[project.urls]
+Homepage = "https://github.com/kivi98/scrcpy-connect"
+Repository = "https://github.com/kivi98/scrcpy-connect"
+Issues = "https://github.com/kivi98/scrcpy-connect/issues"
+
+[project.scripts]
+scrcpy-connect = "scrcpy_gui.cli:main"
+
+[tool.hatch.version]
+path = "scrcpy_gui/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["scrcpy_gui"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/scrcpy_gui", "/README.md", "/LICENSE"]

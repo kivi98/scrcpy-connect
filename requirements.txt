@@ -1,0 +1,3 @@
+# Runtime dependency. For normal use prefer installing the app itself
+# (see README: `pipx install .`), which pulls this in automatically.
+PySide6>=6.6
