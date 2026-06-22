@@ -22,6 +22,41 @@ def test_parse_ip_none_when_no_src():
     assert AdbWireless._parse_ip("unreachable\n") is None
 
 
+def test_parse_addr_prefers_wlan():
+    output = (
+        "1: lo: <LOOPBACK,UP> mtu 65536\n"
+        "    inet 127.0.0.1/8 scope host lo\n"
+        "22: rmnet0: <UP> mtu 1500\n"
+        "    inet 10.20.30.40/30 scope global rmnet0\n"
+        "24: wlan0: <BROADCAST,MULTICAST,UP> mtu 1500\n"
+        "    inet 192.168.1.42/24 brd 192.168.1.255 scope global wlan0\n"
+    )
+    assert AdbWireless._parse_addr(output) == "192.168.1.42"
+
+
+def test_parse_addr_skips_loopback_falls_back():
+    output = (
+        "1: lo: <LOOPBACK,UP> mtu 65536\n"
+        "    inet 127.0.0.1/8 scope host lo\n"
+        "22: rmnet0: <UP> mtu 1500\n"
+        "    inet 10.20.30.40/30 scope global rmnet0\n"
+    )
+    assert AdbWireless._parse_addr(output) == "10.20.30.40"
+
+
+def test_parse_addr_none_when_no_inet():
+    assert AdbWireless._parse_addr("1: lo: <LOOPBACK>\n") is None
+
+
+def test_mdns_error_message_detects_no_support():
+    msg = AdbWireless._mdns_error_message("error: unknown host service 'mdns:services'")
+    assert "no mDNS support" in msg
+
+
+def test_mdns_error_message_passes_through_other_errors():
+    assert AdbWireless._mdns_error_message("error: device offline") == "error: device offline"
+
+
 def test_parse_mdns_pairing_and_connect():
     output = (
         "List of discovered mdns services\n"

@@ -74,6 +74,7 @@ class WirelessDialog(QDialog):
 
         self._reload_remembered()
         self._refresh_usb_devices()
+        self.wireless.mdns_check(self._on_mdns_capability)
 
     # --- Discover (mDNS) -------------------------------------------------
     def _build_discover_tab(self) -> QWidget:
@@ -85,20 +86,39 @@ class WirelessDialog(QDialog):
                 "Enable <i>Wireless debugging</i> on the phone, then Refresh."
             )
         )
+        self.discover_note = QLabel()
+        self.discover_note.setWordWrap(True)
+        self.discover_note.setStyleSheet("color: #c5221f;")
+        self.discover_note.setVisible(False)
+        layout.addWidget(self.discover_note)
+
         self.mdns_list = QListWidget()
         self.mdns_list.itemDoubleClicked.connect(lambda _: self._use_mdns_selection())
         layout.addWidget(self.mdns_list)
 
         row = QHBoxLayout()
-        refresh = QPushButton("Refresh")
-        refresh.clicked.connect(self._discover)
-        use = QPushButton("Pair / Connect selected")
-        use.clicked.connect(self._use_mdns_selection)
-        row.addWidget(refresh)
+        self.refresh_btn = QPushButton("Refresh")
+        self.refresh_btn.clicked.connect(self._discover)
+        self.use_mdns_btn = QPushButton("Pair / Connect selected")
+        self.use_mdns_btn.clicked.connect(self._use_mdns_selection)
+        row.addWidget(self.refresh_btn)
         row.addStretch(1)
-        row.addWidget(use)
+        row.addWidget(self.use_mdns_btn)
         layout.addLayout(row)
         return w
+
+    def _on_mdns_capability(self, supported: bool) -> None:
+        if supported:
+            return
+        self.mdns_list.clear()
+        self.mdns_list.addItem("mDNS discovery is unavailable with this adb.")
+        self.discover_note.setText(
+            "Your adb build has no mDNS support. Use the Pair or USB → Wi-Fi tab, "
+            "or install Google's platform-tools adb to enable Discover."
+        )
+        self.discover_note.setVisible(True)
+        self.refresh_btn.setEnabled(False)
+        self.use_mdns_btn.setEnabled(False)
 
     def _discover(self) -> None:
         self.mdns_list.clear()

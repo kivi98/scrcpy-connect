@@ -26,6 +26,12 @@ HOSTPORT_RE = re.compile(r"^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$")
 _SRC_RE = re.compile(r"\bsrc\s+(\d{1,3}(?:\.\d{1,3}){3})\b")
 # Words in adb output that mean a command failed despite a zero exit code.
 _FAIL_RE = re.compile(r"(?i)\b(failed|cannot|unable|error|refused)\b")
+# adb's reply when its server was built without mDNS support.
+_NO_MDNS_RE = re.compile(r"unknown host service")
+# An IPv4 address on an `inet` line of `ip addr` output.
+_INET_RE = re.compile(r"\binet (\d{1,3}(?:\.\d{1,3}){3})")
+# An interface header line in `ip addr`, e.g. "24: wlan0: <BROADCAST,...>".
+_IFACE_RE = re.compile(r"^\d+:\s+(\S+?):")
 
 
 @dataclass(frozen=True)
@@ -69,14 +75,13 @@ class AdbWireless(QObject):
                 self.connected.emit(host, port)
             self.result.emit("bootstrap", good, msg)
 
-        def after_ip(ok: bool, output: str) -> None:
-            host = self._parse_ip(output) if ok else None
+        def after_ip(host: str | None) -> None:
             if not host:
                 self.result.emit(
                     "bootstrap",
                     False,
-                    "Could not determine the device's Wi-Fi IP. Make sure it is "
-                    "connected to Wi-Fi.",
+                    "Could not determine the device's Wi-Fi IP. Make sure the phone "
+                    "is connected to Wi-Fi (not just mobile data), then try again.",
                 )
                 return
             self._exec(["connect", f"{host}:{port}"], lambda o, t: after_connect(host, o, t))
@@ -85,9 +90,24 @@ class AdbWireless(QObject):
             if not ok:
                 self.result.emit("bootstrap", False, output.strip() or "tcpip mode failed")
                 return
-            self._exec(self._with_serial(serial, ["shell", "ip", "route"]), after_ip)
+            self._resolve_ip(serial, after_ip)
 
         self._exec(self._with_serial(serial, ["tcpip", str(port)]), after_tcpip)
+
+    def _resolve_ip(self, serial: str, on_ip) -> None:
+        """Find the device's Wi-Fi IP, trying `ip addr` first then `ip route`."""
+
+        def after_route(ok: bool, output: str) -> None:
+            on_ip(self._parse_ip(output) if ok else None)
+
+        def after_addr(ok: bool, output: str) -> None:
+            ip = self._parse_addr(output) if ok else None
+            if ip:
+                on_ip(ip)
+                return
+            self._exec(self._with_serial(serial, ["shell", "ip", "route"]), after_route)
+
+        self._exec(self._with_serial(serial, ["shell", "ip", "addr"]), after_addr)
 
     def pair(self, host: str, port: int, code: str) -> None:
         def cb(ok: bool, output: str) -> None:
@@ -118,12 +138,28 @@ class AdbWireless(QObject):
         def cb(ok: bool, output: str) -> None:
             if ok:
                 self.mdnsServices.emit(self._parse_mdns(output))
-            else:
-                self.result.emit(
-                    "mdns", False, output.strip() or "mDNS discovery is unavailable."
-                )
+                return
+            self.result.emit("mdns", False, self._mdns_error_message(output))
 
         self._exec(["mdns", "services"], cb)
+
+    def mdns_check(self, callback) -> None:
+        """Report whether this adb build supports mDNS, via `adb mdns check`."""
+        self._exec(
+            ["mdns", "check"],
+            lambda ok, out: callback(ok and not _NO_MDNS_RE.search(out)),
+        )
+
+    @staticmethod
+    def _mdns_error_message(output: str) -> str:
+        text = output.strip()
+        if _NO_MDNS_RE.search(text):
+            return (
+                "This adb build has no mDNS support, so discovery is unavailable. "
+                "Use the Pair or USB → Wi-Fi tab instead, or install Google's "
+                "platform-tools adb to enable Discover."
+            )
+        return text or "mDNS discovery is unavailable."
 
     # --- parsing helpers (pure, unit-testable) ---------------------------
     @staticmethod
@@ -137,6 +173,27 @@ class AdbWireless(QObject):
             if "wlan" in line:
                 return m.group(1)
             fallback = fallback or m.group(1)
+        return fallback
+
+    @staticmethod
+    def _parse_addr(output: str) -> str | None:
+        """Pick the device's Wi-Fi IPv4 from `ip addr`, preferring a wlan* iface."""
+        fallback = None
+        iface = ""
+        for line in output.splitlines():
+            head = _IFACE_RE.match(line.strip())
+            if head:
+                iface = head.group(1)
+                continue
+            m = _INET_RE.search(line)
+            if not m:
+                continue
+            ip = m.group(1)
+            if ip.startswith("127."):
+                continue
+            if "wlan" in iface:
+                return ip
+            fallback = fallback or ip
         return fallback
 
     @staticmethod
