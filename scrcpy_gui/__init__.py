@@ -5,5 +5,5 @@ launches `scrcpy --keyboard=uhid --mouse=uhid`, giving video + audio + HID input
 in a single process.
 """
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 APP_NAME = "scrcpy-connect"

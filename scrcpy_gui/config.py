@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import json
 import shlex
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 CONFIG_DIR = Path.home() / ".config" / "scrcpy-connect"
 CONFIG_PATH = CONFIG_DIR / "config.json"
+
+
+def _same(entry: dict, host: str, port: int) -> bool:
+    return entry.get("host") == host and int(entry.get("port", 0)) == int(port)
 
 
 @dataclass
@@ -37,6 +41,22 @@ class Config:
     # UI behaviour
     minimize_to_tray: bool = True
     poll_interval_ms: int = 1500
+
+    # Wireless (adb over TCP/IP)
+    tcpip_port: int = 5555  # port used by the USB → Wi-Fi bootstrap
+    auto_reconnect_wireless: bool = False  # try remembered devices on startup
+    # Remembered wireless targets, most-recent first: {"host", "port", "name"}.
+    known_wireless: list[dict] = field(default_factory=list)
+
+    def remember_wireless(self, host: str, port: int, name: str = "") -> None:
+        """Add (or move to front) a wireless target in the remembered list."""
+        port = int(port)
+        self.known_wireless = [e for e in self.known_wireless if not _same(e, host, port)]
+        self.known_wireless.insert(0, {"host": host, "port": port, "name": name})
+
+    def forget_wireless(self, host: str, port: int) -> None:
+        port = int(port)
+        self.known_wireless = [e for e in self.known_wireless if not _same(e, host, port)]
 
     def _serial_args(self, serial: str | None) -> list[str]:
         chosen = serial if serial is not None else self.serial

@@ -6,9 +6,13 @@ and emits `devicesChanged` only when the set of devices actually changes.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
+
+# An adb serial of the form ip:port denotes a wireless (TCP/IP) connection.
+_WIRELESS_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}$")
 
 
 @dataclass(frozen=True)
@@ -22,11 +26,16 @@ class Device:
         return self.state == "device"
 
     @property
+    def is_wireless(self) -> bool:
+        return bool(_WIRELESS_RE.match(self.serial))
+
+    @property
     def label(self) -> str:
         name = self.model.replace("_", " ") if self.model else self.serial
+        tag = "📶 " if self.is_wireless else ""
         if self.state != "device":
-            return f"{name} [{self.state}]"
-        return f"{name} ({self.serial})"
+            return f"{tag}{name} [{self.state}]"
+        return f"{tag}{name} ({self.serial})"
 
 
 class DeviceMonitor(QObject):

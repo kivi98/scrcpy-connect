@@ -31,7 +31,13 @@ needed. (A two-process `video + --otg` mode is also available if you prefer it.)
 - **Editable settings** (bitrate, max size, audio, extra scrcpy flags) saved to
   `~/.config/scrcpy-connect/config.json`.
 - Detects scrcpy crashes / non-zero exits and reflects them in the UI.
-- Works with USB **and** wireless (`adb connect`) devices.
+- **Wireless connection** (new in 2.0) — connect over Wi-Fi straight from the
+  app via the **Wireless…** button, no terminal needed:
+  - *USB → Wi-Fi* — one click enables `adb tcpip`, reads the phone's IP and
+    connects, so you can unplug the cable.
+  - *Pair* — Android 11+ pairing-code flow (Wireless debugging).
+  - *Discover* — auto-find devices advertising Wireless debugging over mDNS.
+  - *Remembered devices* — reconnect (or auto-reconnect on startup) and forget.
 
 ## Requirements
 
@@ -88,6 +94,26 @@ Plug in your phone (enable **USB debugging** and accept the prompt), then click
 ```bash
 cp ~/.local/share/applications/scrcpy-connect.desktop ~/.config/autostart/
 ```
+
+### Connect wirelessly
+
+Click **Wireless…** to open the wireless dialog. Pick whichever flow suits you:
+
+- **USB → Wi-Fi** — the simplest path. Plug the phone in over USB once, pick it,
+  choose a port (default `5555`) and hit **Enable & Connect**. The app enables
+  TCP/IP mode, finds the phone's Wi-Fi IP and connects — then you can unplug.
+- **Pair** — for Android 11+ without a cable. On the phone open *Developer
+  options → Wireless debugging → Pair device with pairing code* and type the IP,
+  pairing port and 6-digit code into the dialog.
+- **Discover** — with *Wireless debugging* enabled, hit **Refresh** to list
+  devices found over mDNS and pair/connect with one click.
+
+Connected wireless devices are remembered for one-click **Reconnect** (and
+optional auto-reconnect on startup, in Settings). Once connected, a 📶 device
+appears in the main picker exactly like a USB one — click **Connect** to mirror.
+
+> Wireless adb needs the phone and computer on the same network; some Wi-Fi
+> networks block the required ports. mDNS discovery requires adb's mDNS support.
 
 ## Run from source (development)
 

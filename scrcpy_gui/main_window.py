@@ -28,6 +28,8 @@ from PySide6.QtWidgets import (
 from .config import Config
 from .device_monitor import Device, DeviceMonitor
 from .process_manager import ScrcpyController
+from .wireless import AdbWireless
+from .wireless_dialog import WirelessDialog
 
 # Status colours
 GREY = "#9aa0a6"
@@ -57,6 +59,7 @@ class MainWindow(QMainWindow):
 
         self.controller = ScrcpyController(config.scrcpy_path, self)
         self.monitor = DeviceMonitor(config.adb_path, config.poll_interval_ms, self)
+        self.wireless = AdbWireless(config.adb_path, self)
 
         self.setWindowTitle("scrcpy-connect")
         self.setMinimumWidth(440)
@@ -67,6 +70,7 @@ class MainWindow(QMainWindow):
         self.monitor.start()
         self._refresh_state()
         self._check_dependencies()
+        self._auto_reconnect_wireless()
 
     # --- UI construction -------------------------------------------------
     def _build_ui(self) -> None:
@@ -85,9 +89,14 @@ class MainWindow(QMainWindow):
         status_row.addWidget(self.status_text, 1)
         root.addLayout(status_row)
 
-        # Device picker
+        # Device picker + wireless entry point
+        picker_row = QHBoxLayout()
         self.device_combo = QComboBox()
-        root.addWidget(self.device_combo)
+        picker_row.addWidget(self.device_combo, 1)
+        self.wireless_btn = QPushButton("Wireless…")
+        self.wireless_btn.setToolTip("Connect a device over Wi-Fi (adb TCP/IP)")
+        picker_row.addWidget(self.wireless_btn)
+        root.addLayout(picker_row)
 
         # Connect / Disconnect toggle
         self.toggle_btn = QPushButton("Connect")
@@ -139,6 +148,10 @@ class MainWindow(QMainWindow):
         self.tray_check.setChecked(self.config.minimize_to_tray)
         form.addRow("", self.tray_check)
 
+        self.autoreconnect_check = QCheckBox("Reconnect remembered Wi-Fi devices on startup")
+        self.autoreconnect_check.setChecked(self.config.auto_reconnect_wireless)
+        form.addRow("", self.autoreconnect_check)
+
         self.save_btn = QPushButton("Save settings")
         form.addRow("", self.save_btn)
 
@@ -151,6 +164,7 @@ class MainWindow(QMainWindow):
                 self.audio_check,
                 self.extra_edit,
                 self.tray_check,
+                self.autoreconnect_check,
                 self.save_btn,
             ):
                 w.setVisible(checked)
@@ -202,11 +216,15 @@ class MainWindow(QMainWindow):
     # --- signal wiring ---------------------------------------------------
     def _connect_signals(self) -> None:
         self.toggle_btn.clicked.connect(self._on_toggle)
+        self.wireless_btn.clicked.connect(self._open_wireless)
         self.save_btn.clicked.connect(self._on_save)
         self.clear_btn.clicked.connect(self.log_view.clear)
 
         self.monitor.devicesChanged.connect(self._on_devices_changed)
         self.monitor.error.connect(self._append_log)
+
+        self.wireless.log.connect(self._append_log)
+        self.wireless.result.connect(self._on_wireless_result)
 
         self.controller.logLine.connect(self._append_log)
         self.controller.runningChanged.connect(self._on_running_changed)
@@ -261,6 +279,19 @@ class MainWindow(QMainWindow):
             return
         self.controller.start(self.config.build_specs(serial))
 
+    def _open_wireless(self) -> None:
+        dialog = WirelessDialog(self.config, self.wireless, lambda: self._devices, self)
+        dialog.exec()
+
+    def _on_wireless_result(self, action: str, ok: bool, message: str) -> None:
+        self._append_log(f"[wireless:{action}] {message}")
+
+    def _auto_reconnect_wireless(self) -> None:
+        if not self.config.auto_reconnect_wireless:
+            return
+        for entry in self.config.known_wireless:
+            self.wireless.connect(entry["host"], int(entry["port"]))
+
     def _on_running_changed(self, running: bool) -> None:
         self._refresh_state()
         if running:
@@ -302,6 +333,7 @@ class MainWindow(QMainWindow):
         self.config.audio = self.audio_check.isChecked()
         self.config.extra_args = self.extra_edit.text().strip()
         self.config.minimize_to_tray = self.tray_check.isChecked()
+        self.config.auto_reconnect_wireless = self.autoreconnect_check.isChecked()
         self.config.save()
         self._append_log("Settings saved.")
 
